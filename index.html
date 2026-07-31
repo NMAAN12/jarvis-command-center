@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JARVIS 2.0 — AI Command Center</title>
+<meta name="description" content="Fan-made JARVIS 2.0 multi-agent command center interface.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ══════════ BOOT OVERLAY ══════════ -->
+  <div id="boot-overlay" role="dialog" aria-label="JARVIS boot sequence">
+    <div class="boot-inner">
+      <div class="boot-logo">JARVIS <span>2.0</span></div>
+      <div class="boot-sub">STARK-CLASS OPERATING SYSTEM · BUILD 2.0.7</div>
+      <pre id="boot-log" aria-live="polite"></pre>
+      <div class="boot-progress"><div id="boot-bar"></div></div>
+      <div id="boot-flash">JARVIS 2.0 ONLINE</div>
+      <div class="boot-actions">
+        <button id="boot-start" class="btn btn-pulse">TAP TO INITIALIZE</button>
+        <button id="boot-resume" class="btn ghost hidden">RESUME SESSION</button>
+        <button id="boot-skip" class="btn ghost hidden">SKIP &#9656;</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ COMMAND PALETTE ══════════ -->
+  <div id="palette-overlay" class="hidden">
+    <div id="palette-box" role="dialog" aria-label="Command palette">
+      <div class="palette-input-row">
+        <span class="palette-prompt">&#9000;K</span>
+        <input id="palette-input" type="text" placeholder="Type a command…" autocomplete="off" spellcheck="false">
+      </div>
+      <ul id="palette-list"></ul>
+      <div class="palette-hint">&#8593;&#8595; navigate · ENTER run · ESC close</div>
+    </div>
+  </div>
+
+  <!-- ══════════ TOP BAR ══════════ -->
+  <header id="topbar">
+    <div id="wordmark" title="JARVIS 2.0">JARVIS <span>2.0</span></div>
+    <div class="topbar-mid">
+      <span id="clock" class="mono">--:--:--</span>
+      <span id="dateline" class="mono dim">---</span>
+      <span class="sys-badge mono"><i class="dot"></i>SYS: NOMINAL</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="palette-open" class="btn small" title="Command palette (Ctrl/⌘+K)">&#9000;K</button>
+      <button id="sound-toggle" class="btn small" title="Toggle sound">&#x1F50A;</button>
+      <button id="reboot-btn" class="btn small amber" title="Replay boot sequence">RE-BOOT</button>
+    </div>
+  </header>
+
+  <!-- ══════════ HUD GRID ══════════ -->
+  <main class="hud">
+
+    <!-- Comms Terminal -->
+    <section class="panel" id="panel-terminal" aria-label="Comms terminal">
+      <div class="panel-head"><i class="dot"></i>COMMS TERMINAL <span class="head-right">UPLINK SECURE</span></div>
+      <div id="terminal-log" aria-live="polite"></div>
+      <div id="terminal-chips"></div>
+      <form id="terminal-form" autocomplete="off">
+        <span class="term-prompt">&gt;</span>
+        <input id="terminal-input" type="text" placeholder="Ask JARVIS anything…" spellcheck="false">
+        <button type="submit" class="btn small">SEND</button>
+      </form>
+      <div class="wit-row">
+        <span class="mono dim">WIT</span>
+        <input id="wit-slider" type="range" min="0" max="100" step="1" value="60">
+        <span id="wit-label" class="mono">60</span>
+      </div>
+    </section>
+
+    <!-- Arc Reactor Core -->
+    <section class="panel" id="panel-core" aria-label="Arc reactor core">
+      <div class="panel-head"><i class="dot"></i>ARC REACTOR CORE <span class="head-right" id="core-temp">CYAN / 34MK</span></div>
+      <div class="core-wrap">
+        <canvas id="core-canvas"></canvas>
+      </div>
+      <div id="core-state-label" class="mono">AWAITING INSTRUCTION</div>
+    </section>
+
+    <!-- Agent Network -->
+    <section class="panel" id="panel-agents" aria-label="Agent network">
+      <div class="panel-head"><i class="dot"></i>AGENT NETWORK <span class="head-right" id="agents-status">MESH 6/6 LINKED</span></div>
+      <div class="agents-body">
+        <div class="agents-canvas-wrap"><canvas id="agents-canvas"></canvas></div>
+        <aside class="agents-side">
+          <div id="agent-readout">
+            <div class="ro-name mono">SELECT AN AGENT</div>
+            <div class="ro-cap dim">Click any node on the mesh for a live readout.</div>
+            <div class="ro-meta mono dim"></div>
+          </div>
+          <div class="agents-btns">
+            <button id="agent-demo-btn" class="btn small">RUN DELEGATION DEMO</button>
+            <button id="houseparty-btn" class="btn small amber">HOUSE PARTY PROTOCOL</button>
+          </div>
+          <div id="agents-log" class="mono"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- System Vitals -->
+    <section class="panel" id="panel-vitals" aria-label="System vitals">
+      <div class="panel-head"><i class="dot"></i>SYSTEM VITALS <span class="head-right">TELEMETRY LIVE</span></div>
+      <div class="gauges">
+        <div class="gauge"><canvas class="gauge-canvas" data-gauge="reactor"></canvas><div class="gauge-label mono">REACTOR OUTPUT</div></div>
+        <div class="gauge"><canvas class="gauge-canvas" data-gauge="neural"></canvas><div class="gauge-label mono">NEURAL CORE LOAD</div></div>
+        <div class="gauge"><canvas class="gauge-canvas" data-gauge="memory"></canvas><div class="gauge-label mono">MEMORY BUFFER</div></div>
+        <div class="gauge"><canvas class="gauge-canvas" data-gauge="latency"></canvas><div class="gauge-label mono">UPLINK LATENCY</div></div>
+      </div>
+      <button id="diag-btn" class="btn small">RUN FULL DIAGNOSTIC</button>
+      <div id="diag-log" class="mono"></div>
+    </section>
+
+    <!-- Radar -->
+    <section class="panel" id="panel-radar" aria-label="Perimeter scan">
+      <div class="panel-head"><i class="dot"></i>PERIMETER SCAN <span class="head-right" id="radar-count">0 CONTACTS</span></div>
+      <div class="radar-wrap"><canvas id="radar-canvas"></canvas></div>
+    </section>
+
+    <!-- Expenses -->
+    <section class="panel" id="panel-expenses" aria-label="Expense agent">
+      <div class="panel-head"><i class="dot"></i>EXPENSE AGENT <span class="head-right" id="expense-total-head">$0</span></div>
+      <div class="expense-body">
+        <div class="donut-wrap"><canvas id="donut-canvas"></canvas></div>
+        <div class="expense-right">
+          <div id="expense-legend" class="mono"></div>
+          <div id="expense-total" class="mono">TOTAL THIS MONTH: $0</div>
+          <div id="expense-comment" class="dim"></div>
+        </div>
+      </div>
+      <form id="expense-form" class="expense-form" autocomplete="off">
+        <span class="mono dim">QUICK LOG</span>
+        <input id="expense-amount" type="number" min="0.01" step="0.01" placeholder="0.00" required>
+        <select id="expense-category"></select>
+        <button type="submit" class="btn small">ADD</button>
+      </form>
+    </section>
+
+    <!-- Agenda -->
+    <section class="panel" id="panel-agenda" aria-label="Agenda">
+      <div class="panel-head"><i class="dot"></i>AGENDA — TODAY <span class="head-right" id="agenda-next-head">—</span></div>
+      <ul id="agenda-list"></ul>
+    </section>
+
+    <!-- Mission Control -->
+    <section class="panel" id="panel-tasks" aria-label="Mission control">
+      <div class="panel-head"><i class="dot"></i>MISSION CONTROL <span class="head-right" id="tasks-counters">0 DONE · AVG —</span></div>
+      <div class="tasks-body">
+        <div class="tasks-active">
+          <div class="tasks-colhead mono dim">IN FLIGHT</div>
+          <ul id="tasks-list"></ul>
+        </div>
+        <div class="tasks-done">
+          <div class="tasks-colhead mono dim">COMPLETED</div>
+          <ul id="tasks-completed"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Globe -->
+    <section class="panel" id="panel-globe" aria-label="Global uplink">
+      <div class="panel-head"><i class="dot"></i>GLOBAL UPLINK <span class="head-right">SAT-MESH ACTIVE</span></div>
+      <div class="globe-wrap"><canvas id="globe-canvas"></canvas></div>
+      <div id="globe-uplink" class="mono">UPLINK: GREEN BAY &#8596; LONDON</div>
+    </section>
+
+  </main>
+
+  <!-- ══════════ FOOTER ══════════ -->
+  <footer id="footer" class="mono">
+    <span>JARVIS 2.0 · MULTI-AGENT ECOSYSTEM · EMAIL · CALENDAR · CONTACTS · RESEARCH · EXPENSE · CALCULATOR — DELEGATE. YOU RELAX.</span>
+    <span class="dim">fan-made concept interface · not affiliated with Marvel/Disney</span>
+  </footer>
+
+  <script src="js/utils.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/boot.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/terminal.js"></script>
+  <script src="js/agents.js"></script>
+  <script src="js/tasks.js"></script>
+  <script src="js/vitals.js"></script>
+  <script src="js/radar.js"></script>
+  <script src="js/globe.js"></script>
+  <script src="js/expenses.js"></script>
+  <script src="js/agenda.js"></script>
+  <script src="js/palette.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
