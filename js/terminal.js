@@ -215,7 +215,7 @@
       if (has('stupid', 'useless', 'dumb', 'idiot', 'hate you', 'shut up', 'rubbish')) return T('insult');
       if (has('help', 'commands', 'what can you', 'abilities', 'options')) return T('help');
       if (has('hello', 'hi ', 'hey', 'good morning', 'good afternoon', 'good evening', 'greetings') || s === 'hi' || s === 'yo') return T('greeting');
-      return T('unknown');
+      return null;
     }
 
     function timeStr() {
