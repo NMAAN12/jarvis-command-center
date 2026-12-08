@@ -278,18 +278,51 @@
     }
 
     /* ── send pipeline ──────────────────────────────────────── */
-    function run(raw) {
-      var text = String(raw || '').trim();
-      if (!text) return;
-      addUser(text);
-      J.sfx.play('blip');
-      if (J.core) J.core.setState('processing', 900);
-      var reply = parse(text);
-      setTimeout(function () {
-        if (J.core) J.core.setState('listening', Math.max(1600, reply.length * 40));
-        jarvisSay(reply);
-      }, U.reduced ? 0 : 480);
-    }
+    
+function run(raw) {
+  var text = String(raw || '').trim();
+  if (!text) return;
+
+  addUser(text);
+  J.sfx.play('blip');
+  if (J.core) J.core.setState('processing', 900);
+
+  var reply = parse(text);
+
+  if (reply !== null) {
+    setTimeout(function () {
+      if (J.core) J.core.setState('listening', Math.max(1600, reply.length * 40));
+      jarvisSay(reply);
+    }, U.reduced ? 0 : 480);
+    return;
+  }
+
+  fetch('https://winter-mountain-9410.noureldin-nassar.workers.dev', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      message: text,
+      history: []
+    })
+  })
+  .then(function (response) {
+    if (!response.ok) throw new Error('Server error: ' + response.status);
+    return response.json();
+  })
+  .then(function (data) {
+    var aiReply = String(data.reply || 'I have no response at present.');
+    if (J.core) J.core.setState('listening', Math.max(1600, aiReply.length * 40));
+    jarvisSay(aiReply);
+  })
+  .catch(function (error) {
+    console.error('JARVIS AI error:', error);
+    if (J.core) J.core.setState('listening', 1600);
+    jarvisSay('I apologise. I am having difficulty reaching my intelligence service.');
+  });
+}
+
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
