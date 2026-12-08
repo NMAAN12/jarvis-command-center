@@ -267,7 +267,8 @@
       var iv = setInterval(function () {
         d.innerHTML = U.esc(text.slice(0, ++i)) + '<span class="cursor"></span>';
         scrollLog();
-      
+
+        
 function run(raw) {
   var text = String(raw || '').trim();
   if (!text) return;
@@ -277,7 +278,7 @@ function run(raw) {
 
   var reply = parse(text);
 
-  if (reply) {
+  if (reply !== null) {
     if (J.core) J.core.setState('processing', 900);
     setTimeout(function () {
       if (J.core) J.core.setState('listening', Math.max(1600, reply.length * 40));
@@ -291,43 +292,24 @@ function run(raw) {
   fetch('https://winter-mountain-9410.noureldin-nassar.workers.dev', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: text,
-      history: []
-    })
+    body: JSON.stringify({ message: text, history: [] })
   })
   .then(function (response) {
-    if (!response.ok) throw new Error('Server error: ' + response.status);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
     return response.json();
   })
   .then(function (data) {
-    var answer = data && data.reply
-      ? String(data.reply)
-      : 'I received an unexpected response, unfortunately.';
+    var answer = data && data.reply ? String(data.reply) : 'I received an unexpected response.';
     if (J.core) J.core.setState('listening', Math.max(1600, answer.length * 40));
     jarvisSay(answer);
   })
   .catch(function (error) {
     console.error('[JARVIS AI]', error);
     if (J.core) J.core.setState('listening', 2000);
-    jarvisSay('I am having difficulty reaching my intelligence systems. Please try again.');
+    jarvisSay('My connection to the intelligence network has failed. Please try again.');
   });
 }
 
-
-    /* ── send pipeline ──────────────────────────────────────── */
-    function run(raw) {
-      var text = String(raw || '').trim();
-      if (!text) return;
-      addUser(text);
-      J.sfx.play('blip');
-      if (J.core) J.core.setState('processing', 900);
-      var reply = parse(text);
-      setTimeout(function () {
-        if (J.core) J.core.setState('listening', Math.max(1600, reply.length * 40));
-        jarvisSay(reply);
-      }, U.reduced ? 0 : 480);
-    }
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
