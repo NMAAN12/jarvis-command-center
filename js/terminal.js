@@ -209,7 +209,7 @@
       if (has('weather', 'rain', 'sunny', 'forecast')) return T('weather');
       if (has('time', 'clock', 'date', 'what day')) return T('time').replace('%TIME%', timeStr());
       if (has('status', 'how are you', 'report', 'systems', 'all good')) return T('status');
-      if (has('who are you', 'your name', 'what are you', 'jarvis')) return T('whoareyou');
+      if (has('who are you', 'your name', 'what are you', 'jarvis')) return null;
       if (has('thank', 'cheers', 'nice one', 'well done')) return T('thanks');
       if (has('love you', 'amazing', 'brilliant', 'awesome', 'great job', 'good job', 'you re the best', 'genius')) return T('compliment');
       if (has('stupid', 'useless', 'dumb', 'idiot', 'hate you', 'shut up', 'rubbish')) return T('insult');
@@ -267,15 +267,53 @@
       var iv = setInterval(function () {
         d.innerHTML = U.esc(text.slice(0, ++i)) + '<span class="cursor"></span>';
         scrollLog();
-        if (i >= text.length) {
-          clearInterval(iv);
-          d.textContent = text;
-          scrollLog();
-          typing = false;
-        }
-      }, 14);
-      if (opts.speak !== false) J.sfx.speak(text);
-    }
+      
+function run(raw) {
+  var text = String(raw || '').trim();
+  if (!text) return;
+
+  addUser(text);
+  J.sfx.play('blip');
+
+  var reply = parse(text);
+
+  if (reply) {
+    if (J.core) J.core.setState('processing', 900);
+    setTimeout(function () {
+      if (J.core) J.core.setState('listening', Math.max(1600, reply.length * 40));
+      jarvisSay(reply);
+    }, U.reduced ? 0 : 480);
+    return;
+  }
+
+  if (J.core) J.core.setState('processing', 900);
+
+  fetch('https://winter-mountain-9410.noureldin-nassar.workers.dev', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: text,
+      history: []
+    })
+  })
+  .then(function (response) {
+    if (!response.ok) throw new Error('Server error: ' + response.status);
+    return response.json();
+  })
+  .then(function (data) {
+    var answer = data && data.reply
+      ? String(data.reply)
+      : 'I received an unexpected response, unfortunately.';
+    if (J.core) J.core.setState('listening', Math.max(1600, answer.length * 40));
+    jarvisSay(answer);
+  })
+  .catch(function (error) {
+    console.error('[JARVIS AI]', error);
+    if (J.core) J.core.setState('listening', 2000);
+    jarvisSay('I am having difficulty reaching my intelligence systems. Please try again.');
+  });
+}
+
 
     /* ── send pipeline ──────────────────────────────────────── */
     function run(raw) {
