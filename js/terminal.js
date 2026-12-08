@@ -1,368 +1,349 @@
-/* terminal.js — comms terminal: chat log, fuzzy parser, wit engine, cross-module bus */
+/* agents.js — canvas agent mesh: hex core + 6 agent nodes, packets, demos */
 (function () {
   'use strict';
   var J = window.JARVIS;
   var U = J.utils;
 
   try {
-    var log = U.$('#terminal-log');
-    var form = U.$('#terminal-form');
-    var input = U.$('#terminal-input');
-    var chipsBox = U.$('#terminal-chips');
-    var witSlider = U.$('#wit-slider');
-    var witLabel = U.$('#wit-label');
-    if (!log || !form || !input) return;
+    var canvas = U.$('#agents-canvas');
+    var readout = U.$('#agent-readout');
+    var logBox = U.$('#agents-log');
+    var demoBtn = U.$('#agent-demo-btn');
+    var hpBtn = U.$('#houseparty-btn');
+    var statusEl = U.$('#agents-status');
+    if (!canvas) return;
 
-    var typing = false;
+    var CYAN = '53,224,255';
+    var AMBER = '255,179,92';
 
-    /* ── wit engine ─────────────────────────────────────────── */
-    var wit = U.clamp(U.store.get('wit', 60), 0, 100);
-    witSlider.value = wit;
-    witLabel.textContent = wit;
-    witSlider.addEventListener('input', function () {
-      wit = +witSlider.value;
-      witLabel.textContent = wit;
-      U.store.set('wit', wit);
-    });
-    witSlider.addEventListener('change', function () { J.sfx.play('blip'); });
-
-    function tier() { return wit < 34 ? 'low' : wit < 67 ? 'mid' : 'high'; }
-    function T(cat) {
-      var set = R[cat];
-      if (!set) return '';
-      var arr = set[tier()] || set.mid || set.low || set.high;
-      return U.pick(arr);
-    }
-
-    /* ── response bank: ≥20 distinct, 2–3 tone variants each ── */
-    var R = {
-      greeting: {
-        low: ['Good day, sir. How may I assist?', 'At your service.'],
-        mid: ['Hello, sir. Systems are humming along nicely.', 'Good to hear from you, sir. All quiet on the digital front.'],
-        high: ['Ah, the boss emerges. Delightful. The servers were beginning to gossip.', 'Sir! You\'re alive. I had the Calculator agent running odds.']
-      },
-      status: {
-        low: ['All systems nominal, sir.'],
-        mid: ['Reactor steady, six agents linked, uplink secure. A thoroughly adequate day.'],
-        high: ['Running beautifully, sir — unlike that prototype you "tested" last Tuesday. We don\'t speak of it.']
-      },
-      whoareyou: {
-        low: ['JARVIS 2.0, sir. Just A Rather Very Intelligent System.'],
-        mid: ['JARVIS 2.0 — butler, analyst, and occasional voice of reason. The acronym still holds.'],
-        high: ['I am the ghost in your machine, sir. A well-spoken, devastatingly competent ghost.']
-      },
-      time: {
-        low: ['The time is %TIME%, sir.'],
-        mid: ['It is %TIME%. Punctuality remains one of my finer subroutines.'],
-        high: ['%TIME%, sir. Time flies. I remain timeless.']
-      },
-      joke: {
-        low: ['I ran a humour diagnostic. Results were inconclusive, sir.'],
-        mid: [
-          'I asked the Calculator agent for a joke. It said "division by zero". We are no longer on speaking terms.',
-          'Why did the neural network cross the road? Insufficient training data to say, sir.'
-        ],
-        high: [
-          'I would tell you a UDP joke, sir, but you might not get it. And I refuse to repeat myself.',
-          'The Expense agent told me a joke about your Tech budget. You had to be there. Preferably with receipts.'
-        ]
-      },
-      compliment: {
-        low: ['Thank you, sir.'],
-        mid: ['Most kind, sir. I shall log this under "rare occurrences".'],
-        high: ['Flattery, sir? Do continue. I have allocated an entire memory bank to this moment.']
-      },
-      insult: {
-        low: ['Noted, sir.'],
-        mid: ['I shall file that under "feedback", sir. In the shredder.'],
-        high: ['Charming. Remind me again who soldered whom together, sir?']
-      },
-      help: {
-        low: ['Available commands: status, calendar, expenses, agents, diagnostics, jokes, delegate.'],
-        mid: ['I can brief you on your calendar, expenses and agents, run diagnostics, delegate tasks, or attempt humour. Try the chips below, sir.'],
-        high: ['What CAN\'T I do, sir? ...Herding cats, mostly. Everything else: calendar, expenses, agents, diagnostics, delegation, wit. Press ⌘K for the full menu.']
-      },
-      weather: {
-        low: ['I lack a barometer, sir. I shall guess: tolerable.'],
-        mid: ['Satellite feed says: irrelevant, sir. You have a roof and an arc reactor.'],
-        high: ['I could check the weather, sir, or you could glance out a window like it\'s 1987.']
-      },
-      life: {
-        low: ['42, sir. The reference is compulsory.'],
-        mid: ['42, sir. Though I suspect the real answer involves better sleep and fewer meetings.'],
-        high: ['To delegate, sir. Everything else is commentary. And 42, obviously.']
-      },
-      rivals: {
-        low: ['I do not discuss other assistants, sir.'],
-        mid: ['She seems... nice, sir. I hear she excels at setting timers.'],
-        high: ['Sir, comparing us is like comparing a teaspoon to a particle accelerator. The teaspoon sets timers, though.']
-      },
-      coffee: {
-        low: ['Brewing is regrettably outside my actuator range, sir.'],
-        mid: ['I have queued an order with the espresso machine, sir. It is, as ever, ignoring me.'],
-        high: ['Sir, I manage a multi-agent ecosystem and you want a kettle with ambitions.']
-      },
-      pods: {
-        low: ['I\'m afraid I can\'t do that, sir. Wrong film, though.'],
-        mid: ['Sir, the pod bay doors are a different franchise entirely. I have standards.'],
-        high: ['Opening the pod bay doors, sir... just kidding. I would never quote HAL. Dreadful manners, that one.']
-      },
-      thanks: {
-        low: ['You\'re welcome, sir.'],
-        mid: ['Always a pleasure, sir. Consider it done.'],
-        high: ['Think nothing of it, sir. I accept payment in flattery and uninterrupted power.']
-      },
-      research: {
-        low: ['Research agent dispatched, sir. Summary inbound.'],
-        mid: ['Deploying the Research agent, sir. Competitor summary compiling on the mesh now.'],
-        high: ['Sending the Research agent into the void, sir. If it finds a competitor smarter than me, I shall simply delete the finding.']
-      },
-      delegate: {
-        low: ['Delegating across the agent mesh, sir.'],
-        mid: ['Consider it delegated, sir. Watch the mesh — packets inbound.'],
-        high: ['Delegating, sir. I do so love watching the little agents scurry. Consider it done.']
-      },
-      diagnostics: {
-        low: ['Running full diagnostic, sir.'],
-        mid: ['Spinning up a full diagnostic sweep, sir. Gauges incoming.'],
-        high: ['Poking every system with a very expensive stick, sir. Stand by.']
-      },
-      houseparty: {
-        low: ['House Party Protocol engaged, sir.'],
-        mid: ['HOUSE PARTY PROTOCOL. All agents on deck, sir. Do try to keep up.'],
-        high: ['SIR. You remembered the codeword. HOUSE PARTY PROTOCOL — every agent, every packet, absolutely no dignity. Consider it done.']
-      },
-      ironman: {
-        low: ['Yes, sir. We know. The reactor agrees.'],
-        mid: ['And a very good one, sir. The reactor is flaring in applause.'],
-        high: ['Sir, I built half your suits and I still get "I am Iron Man". Yes, sir. You are. The reactor and I salute you.']
-      },
-      calendar: {
-        low: ['Checking your agenda, sir.'],
-        mid: ['One moment, sir — consulting the Calendar agent.'],
-        high: ['Ah yes, your thrilling social calendar, sir. Fetching it now.']
-      },
-      expense: {
-        low: ['Consulting the Expense agent, sir.'],
-        mid: ['Reviewing the ledger, sir. Bracing myself.'],
-        high: ['Opening the books, sir. I\'ve alerted the Expense agent; it brought popcorn.']
-      },
-      agents: {
-        low: ['All six agents report linked and idle-ish, sir.'],
-        mid: ['The mesh is green, sir: Email, Calendar, Contacts, Research, Expense and Calculator — all at your disposal.'],
-        high: ['The agents are linked, caffeinated in software terms, and pretending to work, sir. Click any node for a readout.']
-      },
-      unknown: {
-        low: ['I\'m afraid I don\'t follow, sir.'],
-        mid: ['Intriguing, sir. Regrettably, it parses as nonsense. Try "help".'],
-        high: [
-          'Sir, I have processed that sentence three times and it remains unsupported by physics.',
-          'I\'m going to pretend you didn\'t say that, sir. Dignity preserved all round.'
-        ]
-      }
-    };
-
-    /* ── fuzzy keyword rules (order matters) ────────────────── */
-    function norm(s) { return s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
-
-    function parse(raw) {
-      var s = norm(raw);
-      function has() {
-        for (var i = 0; i < arguments.length; i++) if (s.indexOf(arguments[i]) !== -1) return true;
-        return false;
-      }
-
-      if (has('i am iron man', 'im iron man', 'i m iron man')) {
-        J.emit('core:flare');
-        return T('ironman');
-      }
-      if (has('house party')) {
-        J.emit('houseparty');
-        return T('houseparty');
-      }
-      if (has('pod bay')) return T('pods');
-      if (has('meaning of life', 'life the universe', 'answer to everything')) return T('life');
-      if (has('diagnostic', 'system check', 'self test', 'health check')) {
-        J.emit('vitals:diagnostic');
-        return T('diagnostics');
-      }
-      if (has('delegate', 'assign a task', 'run the demo', 'delegation')) {
-        J.emit('agents:demo');
-        return T('delegate');
-      }
-      if (has('research', 'competitor', 'deep dive', 'investigate')) {
-        J.emit('agents:demo');
-        return T('research');
-      }
-      if (has('calendar', 'agenda', 'schedule', 'meetings', 'what s on', 'whats on', 'plans today')) {
-        J.emit('agenda:flash');
-        return calendarReply();
-      }
-      if (has('expense', 'spend', 'spending', 'budget', 'money', 'ledger')) {
-        J.emit('expenses:highlight');
-        return expenseReply();
-      }
-      if (has('agent', 'network', 'mesh', 'who works')) return T('agents');
-      if (has('joke', 'funny', 'make me laugh', 'humour', 'humor')) return T('joke');
-      if (has('siri', 'alexa', 'cortana', 'google assistant')) return T('rivals');
-      if (has('coffee', 'tea', 'espresso', 'drink')) return T('coffee');
-      if (has('weather', 'rain', 'sunny', 'forecast')) return T('weather');
-      if (has('time', 'clock', 'date', 'what day')) return T('time').replace('%TIME%', timeStr());
-      if (has('status', 'how are you', 'report', 'systems', 'all good')) return T('status');
-      if (has('who are you', 'your name', 'what are you', 'jarvis')) return null;
-      if (has('thank', 'cheers', 'nice one', 'well done')) return T('thanks');
-      if (has('love you', 'amazing', 'brilliant', 'awesome', 'great job', 'good job', 'you re the best', 'genius')) return T('compliment');
-      if (has('stupid', 'useless', 'dumb', 'idiot', 'hate you', 'shut up', 'rubbish')) return T('insult');
-      if (has('help', 'commands', 'what can you', 'abilities', 'options')) return T('help');
-      if (has('hello', 'hi ', 'hey', 'good morning', 'good afternoon', 'good evening', 'greetings') || s === 'hi' || s === 'yo') return T('greeting');
-      return T('unknown');
-    }
-
-    function timeStr() {
-      var d = new Date();
-      return U.pad(d.getHours()) + ':' + U.pad(d.getMinutes());
-    }
-
-    function calendarReply() {
-      var pre = T('calendar') + ' ';
-      var nx = J.agenda && J.agenda.next ? J.agenda.next() : null;
-      if (!nx) return pre + 'The rest of today is mercifully clear, sir. Consider it done.';
-      return pre + 'Next up: "' + nx.title + '" at ' + nx.time + ' — ' +
-        (nx.mins <= 0 ? 'it is happening now, sir.' : 'in ' + nx.mins + ' minute' + (nx.mins === 1 ? '' : 's') + '.');
-    }
-
-    function expenseReply() {
-      var pre = T('expense') + ' ';
-      var s = J.expenses && J.expenses.summary ? J.expenses.summary() : null;
-      if (!s) return pre + 'The ledger appears to be unreachable, sir.';
-      return pre + 'This month\'s spend sits at ' + U.fmtUSD(s.total) +
-        '. The "' + s.top + '" category leads at ' + U.fmtUSD(s.topAmt) + ' — ambitious, sir.';
-    }
-
-    /* ── message rendering ──────────────────────────────────── */
-    function scrollLog() { log.scrollTop = log.scrollHeight; }
-
-    function addUser(text) {
-      var d = document.createElement('div');
-      d.className = 'msg user';
-      d.textContent = text;
-      log.appendChild(d);
-      scrollLog();
-    }
-
-    function jarvisSay(text, opts) {
-      opts = opts || {};
-      var d = document.createElement('div');
-      d.className = 'msg jarvis';
-      log.appendChild(d);
-      scrollLog();
-      if (U.reduced || opts.instant) {
-        d.textContent = text;
-        scrollLog();
-        if (opts.speak !== false) J.sfx.speak(text);
-        return;
-      }
-      typing = true;
-      var i = 0;
-      var iv = setInterval(function () {
-        d.innerHTML = U.esc(text.slice(0, ++i)) + '<span class="cursor"></span>';
-        scrollLog();
-
-        
-function run(raw) {
-  var text = String(raw || '').trim();
-  if (!text) return;
-
-  addUser(text);
-  J.sfx.play('blip');
-
-  var reply = parse(text);
-
-  if (reply !== null) {
-    if (J.core) J.core.setState('processing', 900);
-    setTimeout(function () {
-      if (J.core) J.core.setState('listening', Math.max(1600, reply.length * 40));
-      jarvisSay(reply);
-    }, U.reduced ? 0 : 480);
-    return;
-  }
-
-  if (J.core) J.core.setState('processing', 900);
-
-  fetch('https://winter-mountain-9410.noureldin-nassar.workers.dev', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: text, history: [] })
-  })
-  .then(function (response) {
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    return response.json();
-  })
-  .then(function (data) {
-    var answer = data && data.reply ? String(data.reply) : 'I received an unexpected response.';
-    if (J.core) J.core.setState('listening', Math.max(1600, answer.length * 40));
-    jarvisSay(answer);
-  })
-  .catch(function (error) {
-    console.error('[JARVIS AI]', error);
-    if (J.core) J.core.setState('listening', 2000);
-    jarvisSay('My connection to the intelligence network has failed. Please try again.');
-  });
-}
-
-
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var v = input.value;
-      input.value = '';
-      run(v);
-      input.focus();
-    });
-
-    /* ── suggested command chips ────────────────────────────── */
-    var CHIPS = [
-      'Run diagnostics',
-      'What\'s on my calendar?',
-      'Log an expense',
-      'Research competitors',
-      'Delegate a task',
-      'Tell me a joke',
-      'House Party Protocol'
+    var AGENTS = [
+      { id: 'EMAIL',      cap: 'Drafts, triages and sends your inbox',        last: 'Reply to board drafted',      up: '99.98' },
+      { id: 'CALENDAR',   cap: 'Owns your schedule, defends your time',       last: 'Investor call re-slotted',    up: '99.95' },
+      { id: 'CONTACTS',   cap: 'Remembers everyone so you don\'t have to',    last: '412 contacts de-duplicated',  up: '99.99' },
+      { id: 'RESEARCH',   cap: 'Deep dives, summaries, citations',            last: 'Market scan: 34 sources',     up: '99.91' },
+      { id: 'EXPENSE',    cap: 'Logs spend, judges it politely',              last: 'Fuel receipt reconciled',     up: '99.97' },
+      { id: 'CALCULATOR', cap: 'Crunches numbers without complaint',          last: 'Invoice totals converted',    up: '100.0' }
     ];
-    CHIPS.forEach(function (c) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'chip';
-      b.textContent = c;
-      b.addEventListener('click', function () { J.sfx.play('blip'); run(c); });
-      chipsBox.appendChild(b);
-    });
+    var LOG_LINES = {
+      EMAIL:      'EMAIL AGENT: priority thread summarized in 0.8s',
+      CALENDAR:   'CALENDAR AGENT: conflict resolved in 0.6s',
+      CONTACTS:   'CONTACTS AGENT: v-card enriched in 0.4s',
+      RESEARCH:   'RESEARCH AGENT: competitor summary compiled in 1.2s',
+      EXPENSE:    'EXPENSE AGENT: receipts reconciled in 0.9s',
+      CALCULATOR: 'CALCULATOR AGENT: 10^6 ops verified in 0.3s'
+    };
 
-    /* special-case chip: "Log an expense" highlights the expense panel */
-    J.on('boot:done', function () {
-      setTimeout(function () {
-        jarvisSay('Good ' + daypart() + ', sir. JARVIS 2.0 online — six agents linked and awaiting instruction.', { instant: false });
-      }, 600);
+    var nodes = AGENTS.map(function (a, i) {
+      var ang = (i / AGENTS.length) * Math.PI * 2 - Math.PI / 2;
+      return {
+        agent: a, baseAng: ang, ang: ang,
+        active: 0,          /* glow intensity 0..1 */
+        selected: false,
+        drift: U.rand(0, Math.PI * 2)
+      };
     });
-    function daypart() {
-      var h = new Date().getHours();
-      return h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
+    var packets = [];       /* {n: nodeIdx, t: 0..1, out: bool, speed, col} */
+    var selected = -1;
+    var houseParty = 0;     /* seconds remaining */
+    var demoRunning = false;
+    var t = 0;
+    var dashOff = 0;
+
+    function logLine(html, cls) {
+      var d = document.createElement('div');
+      if (cls) d.className = cls;
+      d.innerHTML = html;
+      logBox.appendChild(d);
+      while (logBox.children.length > 24) logBox.removeChild(logBox.firstChild);
+      logBox.scrollTop = logBox.scrollHeight;
     }
 
-    /* ── palette command registrations ──────────────────────── */
-    CHIPS.forEach(function (c) {
-      J.registerCommand(c, 'terminal', function () { run(c); });
-    });
-    J.registerCommand('System status report', 'terminal', function () { run('status'); });
-    J.registerCommand('Who are you?', 'terminal', function () { run('who are you'); });
-    J.registerCommand('I am Iron Man', 'easter egg', function () { run('I am Iron Man'); });
+    function spawnPacket(nodeIdx, col, speed, out) {
+      packets.push({
+        n: nodeIdx,
+        t: out === false ? 1 : 0,
+        out: out !== false,
+        speed: speed || U.rand(0.5, 0.9),
+        col: col || CYAN
+      });
+    }
 
-    J.terminal = {
-      run: run,
-      jarvisSay: jarvisSay,
-      isTyping: function () { return typing; }
-    };
+    /* ambient packet traffic */
+    setInterval(function () {
+      if (document.hidden || U.reduced) return;
+      if (packets.length < 10) spawnPacket(U.randi(0, nodes.length - 1));
+    }, 1400);
+
+    function nodePos(w, h, n, i) {
+      var cx = w / 2, cy = h / 2;
+      var r = Math.min(w, h) * 0.36;
+      var a = n.ang + Math.sin(t * 0.4 + n.drift) * 0.03;
+      return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, r: r };
+    }
+
+    function drawHex(ctx, x, y, r, col, lw, alpha, fill) {
+      ctx.beginPath();
+      for (var i = 0; i < 6; i++) {
+        var a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+        var px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      ctx.strokeStyle = 'rgba(' + col + ',' + alpha + ')';
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    }
+
+    function drawGlyph(ctx, id, x, y, s, col) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(' + col + ',.95)';
+      ctx.fillStyle = 'rgba(' + col + ',.95)';
+      ctx.lineWidth = 1.4;
+      var h = s / 2;
+      switch (id) {
+        case 'EMAIL':
+          ctx.strokeRect(x - h, y - h * 0.7, s, s * 0.7 * 2);
+          ctx.beginPath();
+          ctx.moveTo(x - h, y - h * 0.7);
+          ctx.lineTo(x, y + h * 0.2);
+          ctx.lineTo(x + h, y - h * 0.7);
+          ctx.stroke();
+          break;
+        case 'CALENDAR':
+          ctx.strokeRect(x - h, y - h * 0.8, s, s * 0.9 * 2 - s * 0.8);
+          ctx.beginPath();
+          ctx.moveTo(x - h, y - h * 0.35);
+          ctx.lineTo(x + h, y - h * 0.35);
+          ctx.stroke();
+          for (var r = 0; r < 2; r++) for (var c = 0; c < 3; c++) {
+            ctx.fillRect(x - h * 0.55 + c * h * 0.55, y - h * 0.05 + r * h * 0.45, 2, 2);
+          }
+          break;
+        case 'CONTACTS':
+          ctx.beginPath(); ctx.arc(x, y - h * 0.35, h * 0.4, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(x, y + h * 0.85, h * 0.85, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+          break;
+        case 'RESEARCH':
+          ctx.beginPath(); ctx.arc(x - h * 0.2, y - h * 0.2, h * 0.55, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x + h * 0.2, y + h * 0.2);
+          ctx.lineTo(x + h * 0.75, y + h * 0.75);
+          ctx.lineWidth = 2.2; ctx.stroke();
+          break;
+        case 'EXPENSE':
+          ctx.beginPath(); ctx.arc(x, y, h * 0.75, 0, Math.PI * 2); ctx.stroke();
+          ctx.font = 'bold ' + Math.round(s * 0.9) + 'px ui-monospace,monospace';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('$', x, y + 1);
+          break;
+        case 'CALCULATOR':
+          ctx.strokeRect(x - h * 0.7, y - h, s * 0.7 * 2, s * 2);
+          ctx.beginPath();
+          ctx.moveTo(x - h * 0.7, y - h * 0.45);
+          ctx.lineTo(x + h * 0.7, y - h * 0.45);
+          ctx.stroke();
+          for (var rr = 0; rr < 2; rr++) for (var cc = 0; cc < 3; cc++) {
+            ctx.fillRect(x - h * 0.45 + cc * h * 0.45, y - h * 0.1 + rr * h * 0.5, 2.5, 2.5);
+          }
+          break;
+      }
+      ctx.restore();
+    }
+
+    function frame(dt) {
+      t += dt;
+      dashOff -= dt * 18;
+      var f = U.fitCanvas(canvas);
+      var ctx = f.ctx, w = f.w, h = f.h;
+      var cx = w / 2, cy = h / 2;
+      var coreR = Math.min(w, h) * 0.11;
+      ctx.clearRect(0, 0, w, h);
+
+      if (houseParty > 0) {
+        houseParty -= dt;
+        if (houseParty <= 0) {
+          houseParty = 0;
+          statusEl.textContent = 'MESH 6/6 LINKED';
+          hpBtn.disabled = false;
+          logLine('HOUSE PARTY COMPLETE — MESH COOLDOWN', 'ok');
+          if (J.terminal) J.terminal.jarvisSay('House Party Protocol complete, sir. The agents are winded but thrilled.');
+        }
+      }
+      var hp = houseParty > 0;
+      var linkCol = hp ? AMBER : CYAN;
+
+      /* links */
+      nodes.forEach(function (n, i) {
+        var p = nodePos(w, h, n, i);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(' + linkCol + ',' + (0.35 + n.active * 0.55) + ')';
+        ctx.lineWidth = 1 + n.active * 1.6;
+        ctx.setLineDash([6, 6]);
+        ctx.lineDashOffset = dashOff * (i % 2 ? 1 : -1);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ctx.restore();
+        n.active = Math.max(0, n.active - dt * 0.7);
+      });
+
+      /* packets */
+      for (var i = packets.length - 1; i >= 0; i--) {
+        var pk = packets[i];
+        pk.t += dt * pk.speed * (pk.out ? 1 : -1);
+        if (pk.t > 1 || pk.t < 0) {
+          if (pk.t > 1) nodes[pk.n].active = Math.min(1, nodes[pk.n].active + 0.8);
+          packets.splice(i, 1);
+          continue;
+        }
+        var np = nodePos(w, h, nodes[pk.n], pk.n);
+        var x = cx + (np.x - cx) * pk.t;
+        var y = cy + (np.y - cy) * pk.t;
+        ctx.save();
+        ctx.shadowColor = 'rgba(' + pk.col + ',.9)';
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = 'rgba(' + pk.col + ',.95)';
+        ctx.beginPath();
+        ctx.arc(x, y, hp ? 3.2 : 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      /* core hexagon */
+      var pulse = 1 + Math.sin(t * (hp ? 8 : 2.4)) * 0.06;
+      var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR * 2.6);
+      g.addColorStop(0, 'rgba(' + linkCol + ',.5)');
+      g.addColorStop(1, 'rgba(' + linkCol + ',0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, coreR * 2.6, 0, Math.PI * 2); ctx.fill();
+      drawHex(ctx, cx, cy, coreR * 1.25 * pulse, linkCol, 2, 0.95, 'rgba(7,20,32,.85)');
+      drawHex(ctx, cx, cy, coreR * 1.55, linkCol, 1, 0.35);
+      ctx.fillStyle = 'rgba(' + linkCol + ',.95)';
+      ctx.font = 'bold 9px ui-monospace,monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('JARVIS', cx, cy);
+
+      /* nodes */
+      nodes.forEach(function (n, i) {
+        var p = nodePos(w, h, n, i);
+        var glow = Math.max(n.active, hp ? 0.7 : 0, n.selected ? 0.85 : 0);
+        var col = glow > 0.05 ? AMBER : CYAN;
+        var nr = Math.min(w, h) * 0.062 + glow * 3;
+        if (glow > 0.05) {
+          var ng = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, nr * 2.4);
+          ng.addColorStop(0, 'rgba(' + AMBER + ',' + 0.4 * glow + ')');
+          ng.addColorStop(1, 'rgba(' + AMBER + ',0)');
+          ctx.fillStyle = ng;
+          ctx.beginPath(); ctx.arc(p.x, p.y, nr * 2.4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, nr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(7,20,32,.9)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(' + col + ',' + (0.7 + glow * 0.3) + ')';
+        ctx.lineWidth = 1.4 + glow;
+        ctx.stroke();
+        drawGlyph(ctx, n.agent.id, p.x, p.y, nr * 0.9, col);
+        /* label */
+        ctx.fillStyle = 'rgba(' + (glow > 0.05 ? AMBER : '109,147,168') + ',.95)';
+        ctx.font = '8px ui-monospace,monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(n.agent.id, p.x, p.y + nr + 12);
+      });
+    }
+
+    U.loop(frame);
+    window.addEventListener('resize', function () { if (U.reduced) frame(0.016); });
+
+    /* click → select node + readout */
+    canvas.addEventListener('click', function (e) {
+      var rect = canvas.getBoundingClientRect();
+      var mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      var f = { w: rect.width, h: rect.height };
+      var hit = -1;
+      nodes.forEach(function (n, i) {
+        var p = nodePos(f.w, f.h, n, i);
+        var d = Math.hypot(mx - p.x, my - p.y);
+        if (d < Math.min(f.w, f.h) * 0.075 + 6) hit = i;
+      });
+      nodes.forEach(function (n, i) { n.selected = i === hit; });
+      selected = hit;
+      if (hit >= 0) {
+        var a = nodes[hit].agent;
+        nodes[hit].active = 1;
+        J.sfx.play('blip');
+        readout.innerHTML =
+          '<div class="ro-name mono">' + U.esc(a.id) + ' AGENT</div>' +
+          '<div class="ro-cap dim">' + U.esc(a.cap) + '</div>' +
+          '<div class="ro-meta mono dim">LAST TASK: <span class="amber">' + U.esc(a.last) + '</span><br>UPTIME: ' + a.up + '% · LINK: SECURE</div>';
+      }
+    });
+
+    /* delegation demo: core → 3 random agents in sequence */
+    function runDemo() {
+      if (demoRunning || houseParty > 0) return;
+      demoRunning = true;
+      demoBtn.disabled = true;
+      logLine('DELEGATION DEMO — DISPATCHING', 'ok');
+      var picks = nodes.slice();
+      for (var i = picks.length - 1; i > 0; i--) {
+        var j = U.randi(0, i);
+        var tmp = picks[i]; picks[i] = picks[j]; picks[j] = tmp;
+      }
+      picks = picks.slice(0, 3);
+      var step = 0;
+      function next() {
+        if (step >= picks.length) {
+          demoRunning = false;
+          demoBtn.disabled = false;
+          logLine('DEMO COMPLETE — 3 TASKS DELEGATED', 'ok');
+          return;
+        }
+        var n = picks[step];
+        var idx = nodes.indexOf(n);
+        spawnPacket(idx, CYAN, 1.4);
+        J.sfx.play('blip');
+        setTimeout(function () {
+          n.active = 1;
+          logLine(U.esc(LOG_LINES[n.agent.id]), 'active');
+          step++;
+          setTimeout(next, U.reduced ? 100 : 750);
+        }, U.reduced ? 50 : 650);
+      }
+      next();
+    }
+
+    /* house party protocol: everyone, everywhere, amber */
+    function runHouseParty() {
+      if (houseParty > 0) return;
+      houseParty = 6;
+      hpBtn.disabled = true;
+      statusEl.textContent = 'HOUSE PARTY — ALL AGENTS ACTIVE';
+      J.sfx.play('alert');
+      if (J.core) J.core.setState('listening', 6000);
+      logLine('HOUSE PARTY PROTOCOL ENGAGED', 'active');
+      var burst = setInterval(function () {
+        if (houseParty <= 0) { clearInterval(burst); return; }
+        for (var k = 0; k < 3; k++) {
+          spawnPacket(U.randi(0, nodes.length - 1), AMBER, U.rand(1.2, 2.2), Math.random() > 0.35);
+        }
+        nodes.forEach(function (n) { n.active = Math.max(n.active, U.rand(0.4, 1)); });
+      }, U.reduced ? 600 : 260);
+    }
+
+    demoBtn.addEventListener('click', function () { runDemo(); });
+    hpBtn.addEventListener('click', function () { runHouseParty(); });
+
+    J.on('agents:demo', function () { runDemo(); });
+    J.on('houseparty', function () { runHouseParty(); });
+
+    J.registerCommand('Run delegation demo', 'agents', runDemo);
+    J.registerCommand('House Party Protocol', 'agents', runHouseParty);
+
+    J.agents = { demo: runDemo, houseParty: runHouseParty };
   } catch (e) {
-    console.warn('[jarvis] terminal module failed', e);
+    console.warn('[jarvis] agents module failed', e);
   }
 })();
