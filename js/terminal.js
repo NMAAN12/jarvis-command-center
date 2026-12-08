@@ -278,6 +278,8 @@
     }
 
     /* ── send pipeline ──────────────────────────────────────── */
+
+// JARVIS AI CONNECTION
     
 function run(raw) {
   var text = String(raw || '').trim();
